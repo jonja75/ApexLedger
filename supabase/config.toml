@@ -1,0 +1,44 @@
+project_id = "apexledger"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "apexledger://"
+additional_redirect_urls = ["apexledger://auth-callback", "exp://**"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+
+[auth.external.apple]
+enabled = true
+# Native Sign in with Apple: set client_id to your iOS bundle identifier (com.apexledger.app).
+client_id = "env(SUPABASE_AUTH_EXTERNAL_APPLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
+
+[auth.external.google]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+skip_nonce_check = false
+
+[functions.analyze-intake]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
+
+[functions.revenuecat-webhook]
+verify_jwt = false
