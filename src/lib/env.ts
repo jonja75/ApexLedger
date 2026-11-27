@@ -15,4 +15,6 @@ export const ENV = {
   termsUrl: process.env.EXPO_PUBLIC_TERMS_URL ?? 'https://apexledger.app/terms',
   privacyUrl: process.env.EXPO_PUBLIC_PRIVACY_URL ?? 'https://apexledger.app/privacy',
   entitlementId: 'pro',
+  // Flip to true (in eas.json env) once the Google provider is configured in Supabase.
+  googleSignInEnabled: process.env.EXPO_PUBLIC_GOOGLE_SIGNIN_ENABLED === 'true',
 } as const;

@@ -125,7 +125,9 @@ export default function SignIn() {
                 onPress={busy ? () => {} : signInWithApple}
               />
             ) : null}
-            <Button title="Continue with Google" variant="secondary" onPress={signInWithGoogle} loading={busy === 'google'} disabled={!!busy} />
+            {ENV.googleSignInEnabled ? (
+              <Button title="Continue with Google" variant="secondary" onPress={signInWithGoogle} loading={busy === 'google'} disabled={!!busy} />
+            ) : null}
 
             <View className="my-3 flex-row items-center gap-3">
               <View className="h-px flex-1 bg-paper-300 dark:bg-ink-700" />
