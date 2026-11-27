@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Card, H1, Input, Muted, Segmented } from '../components/ui';
-import { Screen } from '../components/ui';
+import { Button, Card, H1, Input, Muted, Screen, Segmented } from '../components/ui';
 import { haptic } from '../lib/haptics';
 import { updateProfile } from '../lib/ledger';
 import { computeTargets, MODE_PROGRAM, refinedSugarCapG } from '../lib/targets.ts';

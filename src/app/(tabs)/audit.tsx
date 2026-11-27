@@ -54,7 +54,7 @@ export default function Audit() {
       <ScrollView contentContainerClassName="px-4 pb-16">
         <H1 className="mt-2">Cut Auditor</H1>
         <Muted className="mt-1">
-          Scans today's ledger against your {profile ? MODE_PROGRAM[profile.mode].label : ''} protocol for calorie-dense, low-protein leaks.
+          Scans today&apos;s ledger against your {profile ? MODE_PROGRAM[profile.mode].label : ''} protocol for calorie-dense, low-protein leaks.
         </Muted>
 
         {!isPro ? (

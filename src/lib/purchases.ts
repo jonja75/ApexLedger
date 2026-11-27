@@ -4,8 +4,14 @@ import { ENV } from './env';
 
 let configured = false;
 
+const apiKey = () => {
+  const key = Platform.OS === 'ios' ? ENV.revenueCatIosKey : ENV.revenueCatAndroidKey;
+  // Treat empty or template placeholder keys (e.g. appl_XXXX) as "not configured".
+  return key && !/X{6,}/.test(key) ? key : '';
+};
+
 export function isPurchasesAvailable(): boolean {
-  return Platform.OS !== 'web' && !!(Platform.OS === 'ios' ? ENV.revenueCatIosKey : ENV.revenueCatAndroidKey);
+  return Platform.OS !== 'web' && !!apiKey();
 }
 
 /** Configure once per launch. The Supabase user id is the RevenueCat app_user_id so the webhook can map it. */
@@ -13,8 +19,12 @@ export async function configurePurchases(appUserId: string): Promise<void> {
   if (!isPurchasesAvailable()) return;
   if (!configured) {
     if (__DEV__) Purchases.setLogLevel(LOG_LEVEL.WARN);
-    Purchases.configure({ apiKey: Platform.OS === 'ios' ? ENV.revenueCatIosKey : ENV.revenueCatAndroidKey, appUserID: appUserId });
-    configured = true;
+    try {
+      Purchases.configure({ apiKey: apiKey(), appUserID: appUserId });
+      configured = true;
+    } catch (e) {
+      console.warn('revenuecat_configure_failed', e);
+    }
     return;
   }
   const current = await Purchases.getAppUserID();

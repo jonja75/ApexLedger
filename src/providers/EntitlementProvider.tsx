@@ -47,6 +47,8 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
         await configurePurchases(userId);
         unsub = onCustomerInfo(setCustomerInfo);
         await refresh();
+      } catch (e) {
+        console.warn('entitlement_init_failed', e);
       } finally {
         setLoading(false);
       }
