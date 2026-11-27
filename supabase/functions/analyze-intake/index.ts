@@ -22,6 +22,7 @@ import {
 } from '../_shared/gemini.ts';
 import { adminClient, corsHeaders, env, errorResponse, json, requireUser } from '../_shared/http.ts';
 
+const GEMINI_MODEL_OVERRIDE = Deno.env.get('GEMINI_MODEL') || undefined;
 const FREE_PHOTO_SCANS_PER_DAY = Number(Deno.env.get('FREE_PHOTO_SCANS_PER_DAY') ?? 3);
 const FREE_TEXT_LOGS_PER_DAY = Number(Deno.env.get('FREE_TEXT_LOGS_PER_DAY') ?? 25);
 // Hard abuse ceilings that apply even to Pro users.
@@ -104,6 +105,7 @@ Deno.serve(async (req) => {
       if (!items?.length) return errorResponse('empty_ledger', 422, 'Log something today before running an audit.');
 
       const raw = await callGemini({
+        model: GEMINI_MODEL_OVERRIDE,
         apiKey,
         responseSchema: AUDIT_RESPONSE_SCHEMA,
         parts: [
@@ -149,7 +151,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    const raw = await callGemini({ apiKey, parts, responseSchema: INTAKE_RESPONSE_SCHEMA });
+    const raw = await callGemini({
+        model: GEMINI_MODEL_OVERRIDE, apiKey, parts, responseSchema: INTAKE_RESPONSE_SCHEMA });
     const analysis = normalizeIntake(raw);
     if (clar) {
       analysis.needs_clarification = false;
@@ -159,10 +162,12 @@ Deno.serve(async (req) => {
     return json({ analysis });
   } catch (e) {
     if (e instanceof GeminiError) {
-      console.error('gemini_error', e.message);
+      console.error('gemini_error', e.message, e.detail);
+      await logFunctionError('analyze-intake', e.message, e.detail);
       return errorResponse(e.message.startsWith('gemini_blocked') || e.message.startsWith('gemini_finish') ? 'analysis_blocked' : 'analysis_unavailable', e.status >= 500 ? 503 : 422);
     }
     console.error('analyze_intake_failure', e instanceof Error ? e.message : e);
+    await logFunctionError('analyze-intake', 'internal_error', e instanceof Error ? e.message : String(e));
     return errorResponse('internal_error', 500);
   }
 });
@@ -206,4 +211,13 @@ function buildLedgerContext(p: Profile, ledger: any): string {
       },
     }),
   ].join('\n');
+}
+
+/** Persists server errors (no user content, no secrets) so they can be inspected with SQL. */
+async function logFunctionError(fn: string, code: string, detail: string) {
+  try {
+    await adminClient().from('function_errors').insert({ function_name: fn, code: code.slice(0, 100), detail: detail.slice(0, 1000) });
+  } catch {
+    // never let logging break the response
+  }
 }

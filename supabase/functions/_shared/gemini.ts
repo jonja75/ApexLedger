@@ -256,10 +256,12 @@ export interface GeminiPart {
 export class GeminiError extends Error {
   status: number;
   retryable: boolean;
-  constructor(message: string, status: number, retryable: boolean) {
+  detail: string;
+  constructor(message: string, status: number, retryable: boolean, detail = '') {
     super(message);
     this.status = status;
     this.retryable = retryable;
+    this.detail = detail;
   }
 }
 
@@ -269,10 +271,11 @@ export async function callGemini(opts: {
   responseSchema: unknown;
   temperature?: number;
   timeoutMs?: number;
+  model?: string;
   fetchImpl?: typeof fetch;
 }): Promise<unknown> {
-  const { apiKey, parts, responseSchema, temperature = 0.2, timeoutMs = 45_000, fetchImpl = fetch } = opts;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const { apiKey, parts, responseSchema, temperature = 0.2, timeoutMs = 45_000, model = GEMINI_MODEL, fetchImpl = fetch } = opts;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
     contents: [{ role: 'user', parts }],
@@ -298,7 +301,9 @@ export async function callGemini(opts: {
       });
       if (!res.ok) {
         const retryable = res.status === 429 || res.status >= 500;
-        lastErr = new GeminiError(`gemini_http_${res.status}`, res.status, retryable);
+        // Google's error body (status + message) — never contains the API key.
+        const detail = (await res.text().catch(() => '')).slice(0, 500);
+        lastErr = new GeminiError(`gemini_http_${res.status}`, res.status, retryable, detail);
         if (retryable) continue;
         throw lastErr;
       }
@@ -317,7 +322,10 @@ export async function callGemini(opts: {
       }
     } catch (e) {
       if (e instanceof GeminiError && !e.retryable) throw e;
-      lastErr = e instanceof GeminiError ? e : new GeminiError(e instanceof Error && e.name === 'AbortError' ? 'gemini_timeout' : 'gemini_network', 504, true);
+      lastErr =
+        e instanceof GeminiError
+          ? e
+          : new GeminiError(e instanceof Error && e.name === 'AbortError' ? 'gemini_timeout' : 'gemini_network', 504, true, e instanceof Error ? e.message.slice(0, 300) : '');
     } finally {
       clearTimeout(timer);
     }
