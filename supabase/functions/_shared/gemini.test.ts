@@ -71,3 +71,23 @@ test('callGemini retries on 503 then succeeds; does not retry 400', async () => 
   await assert.rejects(callGemini({ apiKey: 'k', parts: [], responseSchema: {}, fetchImpl: bad }), /gemini_http_400/);
   assert.equal(badCalls, 1);
 });
+
+test('callGemini sends low thinking level by default and does not retry timeouts', async () => {
+  let body: any;
+  const ok = (async (_u: string, init: any) => {
+    body = JSON.parse(init.body);
+    return new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{}' }] } }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  await callGemini({ apiKey: 'k', parts: [], responseSchema: {}, fetchImpl: ok });
+  assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
+  await callGemini({ apiKey: 'k', parts: [], responseSchema: {}, thinkingLevel: '', fetchImpl: ok });
+  assert.equal(body.generationConfig.thinkingConfig, undefined);
+
+  let calls = 0;
+  const hang = ((_u: string, init: any) => {
+    calls++;
+    return new Promise((_res, rej) => init.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+  }) as unknown as typeof fetch;
+  await assert.rejects(callGemini({ apiKey: 'k', parts: [], responseSchema: {}, timeoutMs: 20, fetchImpl: hang }), /gemini_timeout/);
+  assert.equal(calls, 1);
+});

@@ -272,9 +272,20 @@ export async function callGemini(opts: {
   temperature?: number;
   timeoutMs?: number;
   model?: string;
+  /** Gemini 3 'thinking' depth. Low keeps food parsing fast; empty string omits the setting. */
+  thinkingLevel?: string;
   fetchImpl?: typeof fetch;
 }): Promise<unknown> {
-  const { apiKey, parts, responseSchema, temperature = 0.2, timeoutMs = 45_000, model = GEMINI_MODEL, fetchImpl = fetch } = opts;
+  const {
+    apiKey,
+    parts,
+    responseSchema,
+    temperature = 0.2,
+    timeoutMs = 60_000,
+    model = GEMINI_MODEL,
+    thinkingLevel = 'low',
+    fetchImpl = fetch,
+  } = opts;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
@@ -283,7 +294,8 @@ export async function callGemini(opts: {
       responseMimeType: 'application/json',
       responseSchema,
       temperature,
-      maxOutputTokens: 4096,
+      maxOutputTokens: 8192,
+      ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
     },
   });
 
@@ -325,7 +337,10 @@ export async function callGemini(opts: {
       lastErr =
         e instanceof GeminiError
           ? e
-          : new GeminiError(e instanceof Error && e.name === 'AbortError' ? 'gemini_timeout' : 'gemini_network', 504, true, e instanceof Error ? e.message.slice(0, 300) : '');
+          : e instanceof Error && e.name === 'AbortError'
+            ? new GeminiError('gemini_timeout', 504, false, `no response within ${timeoutMs} ms`)
+            : new GeminiError('gemini_network', 504, true, e instanceof Error ? e.message.slice(0, 300) : '');
+      if (!lastErr.retryable) throw lastErr;
     } finally {
       clearTimeout(timer);
     }

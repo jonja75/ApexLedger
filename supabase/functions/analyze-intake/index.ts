@@ -23,6 +23,8 @@ import {
 import { adminClient, corsHeaders, env, errorResponse, json, requireUser } from '../_shared/http.ts';
 
 const GEMINI_MODEL_OVERRIDE = Deno.env.get('GEMINI_MODEL') || undefined;
+// Gemini 3 thinking depth: 'low' (default) keeps logging fast; set GEMINI_THINKING_LEVEL='' to omit it.
+const GEMINI_THINKING_LEVEL = Deno.env.get('GEMINI_THINKING_LEVEL') ?? 'low';
 const FREE_PHOTO_SCANS_PER_DAY = Number(Deno.env.get('FREE_PHOTO_SCANS_PER_DAY') ?? 3);
 const FREE_TEXT_LOGS_PER_DAY = Number(Deno.env.get('FREE_TEXT_LOGS_PER_DAY') ?? 25);
 // Hard abuse ceilings that apply even to Pro users.
@@ -106,6 +108,7 @@ Deno.serve(async (req) => {
 
       const raw = await callGemini({
         model: GEMINI_MODEL_OVERRIDE,
+        thinkingLevel: GEMINI_THINKING_LEVEL,
         apiKey,
         responseSchema: AUDIT_RESPONSE_SCHEMA,
         parts: [
@@ -152,7 +155,8 @@ Deno.serve(async (req) => {
     }
 
     const raw = await callGemini({
-        model: GEMINI_MODEL_OVERRIDE, apiKey, parts, responseSchema: INTAKE_RESPONSE_SCHEMA });
+        model: GEMINI_MODEL_OVERRIDE,
+        thinkingLevel: GEMINI_THINKING_LEVEL, apiKey, parts, responseSchema: INTAKE_RESPONSE_SCHEMA });
     const analysis = normalizeIntake(raw);
     if (clar) {
       analysis.needs_clarification = false;
