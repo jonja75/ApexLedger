@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types --test supabase/functions/_shared/gemini.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { callGemini, INTAKE_RESPONSE_SCHEMA, normalizeAudit, normalizeIntake, SYSTEM_INSTRUCTION } from './gemini.ts';
+import { callGemini, callGeminiWithFallback, INTAKE_RESPONSE_SCHEMA, normalizeAudit, normalizeIntake, SYSTEM_INSTRUCTION } from './gemini.ts';
 
 test('normalizeIntake recomputes totals from items and sanitises numbers', () => {
   const out = normalizeIntake({
@@ -46,7 +46,7 @@ test('callGemini sends system instruction + structured output config and parses 
   }) as unknown as typeof fetch;
   const res = await callGemini({ apiKey: 'k', parts: [{ text: 'hi' }], responseSchema: INTAKE_RESPONSE_SCHEMA, fetchImpl: fakeFetch });
   assert.deepEqual(res, { ok: true });
-  assert.match(captured.url, /models\/gemini-3\.8-flash:generateContent$/);
+  assert.match(captured.url, /models\/gemini-3\.5-flash-lite:generateContent$/);
   assert.equal(captured.headers['x-goog-api-key'], 'k');
   assert.equal(captured.body.generationConfig.responseMimeType, 'application/json');
   assert.equal(captured.body.systemInstruction.parts[0].text, SYSTEM_INSTRUCTION);
@@ -72,16 +72,16 @@ test('callGemini retries on 503 then succeeds; does not retry 400', async () => 
   assert.equal(badCalls, 1);
 });
 
-test('callGemini sends low thinking level by default and does not retry timeouts', async () => {
+test('callGemini omits thinking config by default, sends it when set, and does not retry timeouts', async () => {
   let body: any;
   const ok = (async (_u: string, init: any) => {
     body = JSON.parse(init.body);
     return new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{}' }] } }] }), { status: 200 });
   }) as unknown as typeof fetch;
   await callGemini({ apiKey: 'k', parts: [], responseSchema: {}, fetchImpl: ok });
-  assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
-  await callGemini({ apiKey: 'k', parts: [], responseSchema: {}, thinkingLevel: '', fetchImpl: ok });
   assert.equal(body.generationConfig.thinkingConfig, undefined);
+  await callGemini({ apiKey: 'k', parts: [], responseSchema: {}, thinkingLevel: 'low', fetchImpl: ok });
+  assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
 
   let calls = 0;
   const hang = ((_u: string, init: any) => {
@@ -90,4 +90,25 @@ test('callGemini sends low thinking level by default and does not retry timeouts
   }) as unknown as typeof fetch;
   await assert.rejects(callGemini({ apiKey: 'k', parts: [], responseSchema: {}, timeoutMs: 20, fetchImpl: hang }), /gemini_timeout/);
   assert.equal(calls, 1);
+});
+
+test('callGeminiWithFallback moves past overloaded/retired models and stops on hard errors', async () => {
+  const seen: string[] = [];
+  const f = (async (url: string) => {
+    const m = /models\/([^:]+):/.exec(url)![1]!;
+    seen.push(m);
+    if (m === 'a') return new Response('busy', { status: 503 });
+    if (m === 'b') return new Response('gone', { status: 404 });
+    return new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"ok":1}' }] } }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const out = await callGeminiWithFallback({ apiKey: 'k', parts: [], responseSchema: {}, models: ['a', 'b', 'c'], fetchImpl: f });
+  assert.deepEqual(out.result, { ok: 1 });
+  assert.equal(out.model, 'c');
+  assert.deepEqual(seen, ['a', 'b', 'c']);
+
+  const bad = (async () => new Response('bad key', { status: 400 })) as unknown as typeof fetch;
+  await assert.rejects(callGeminiWithFallback({ apiKey: 'k', parts: [], responseSchema: {}, models: ['a', 'b'], fetchImpl: bad }), /gemini_http_400/);
+
+  const allBusy = (async () => new Response('busy', { status: 503 })) as unknown as typeof fetch;
+  await assert.rejects(callGeminiWithFallback({ apiKey: 'k', parts: [], responseSchema: {}, models: ['a', 'b'], fetchImpl: allBusy }), (e: any) => e.detail.includes('a: gemini_http_503') && e.detail.includes('b: gemini_http_503'));
 });

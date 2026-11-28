@@ -2,7 +2,8 @@
 //
 // The ONLY place the Gemini API key is used. The mobile client authenticates with its Supabase
 // JWT; this function verifies the user, enforces Pro/free quotas server-side, builds the
-// multimodal prompt with today's ledger context, calls Gemini (gemini-3.8-flash; override with the GEMINI_MODEL secret) with strict structured
+// multimodal prompt with today's ledger context, calls Gemini (model fallback chain in _shared/gemini.ts;
+// override with the GEMINI_MODELS secret) with strict structured
 // output, and returns a normalised payload.
 //
 // Request body:
@@ -13,7 +14,7 @@
 
 import {
   AUDIT_RESPONSE_SCHEMA,
-  callGemini,
+  callGeminiWithFallback,
   GeminiError,
   INTAKE_RESPONSE_SCHEMA,
   normalizeAudit,
@@ -22,9 +23,10 @@ import {
 } from '../_shared/gemini.ts';
 import { adminClient, corsHeaders, env, errorResponse, json, requireUser } from '../_shared/http.ts';
 
-const GEMINI_MODEL_OVERRIDE = Deno.env.get('GEMINI_MODEL') || undefined;
-// Gemini 3 thinking depth: 'low' (default) keeps logging fast; set GEMINI_THINKING_LEVEL='' to omit it.
-const GEMINI_THINKING_LEVEL = Deno.env.get('GEMINI_THINKING_LEVEL') ?? 'low';
+// Comma-separated model chain, e.g. "gemini-3.5-flash-lite,gemini-3.8-flash". Unset = defaults in _shared/gemini.ts.
+const GEMINI_MODELS_OVERRIDE = (Deno.env.get('GEMINI_MODELS') ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+// Optional Gemini 3 thinking depth (e.g. 'low'). Unset = model default.
+const GEMINI_THINKING_LEVEL = Deno.env.get('GEMINI_THINKING_LEVEL') ?? '';
 const FREE_PHOTO_SCANS_PER_DAY = Number(Deno.env.get('FREE_PHOTO_SCANS_PER_DAY') ?? 3);
 const FREE_TEXT_LOGS_PER_DAY = Number(Deno.env.get('FREE_TEXT_LOGS_PER_DAY') ?? 25);
 // Hard abuse ceilings that apply even to Pro users.
@@ -106,8 +108,8 @@ Deno.serve(async (req) => {
         .limit(200);
       if (!items?.length) return errorResponse('empty_ledger', 422, 'Log something today before running an audit.');
 
-      const raw = await callGemini({
-        model: GEMINI_MODEL_OVERRIDE,
+      const { result: raw } = await callGeminiWithFallback({
+        models: GEMINI_MODELS_OVERRIDE.length ? GEMINI_MODELS_OVERRIDE : undefined,
         thinkingLevel: GEMINI_THINKING_LEVEL,
         apiKey,
         responseSchema: AUDIT_RESPONSE_SCHEMA,
@@ -154,8 +156,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    const raw = await callGemini({
-        model: GEMINI_MODEL_OVERRIDE,
+    const { result: raw } = await callGeminiWithFallback({
+        models: GEMINI_MODELS_OVERRIDE.length ? GEMINI_MODELS_OVERRIDE : undefined,
         thinkingLevel: GEMINI_THINKING_LEVEL, apiKey, parts, responseSchema: INTAKE_RESPONSE_SCHEMA });
     const analysis = normalizeIntake(raw);
     if (clar) {

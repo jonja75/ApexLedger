@@ -1,7 +1,13 @@
 // Gemini prompt, structured-output schemas and response normalisation for ApexLedger.
 // Pure module (no Deno APIs) so it can be unit-tested from Node as well.
 
-export const GEMINI_MODEL = 'gemini-3.8-flash';
+/**
+ * Models tried in order. Fast "lite" models first: in Nov 2026 the full flash models were frequently
+ * overloaded (503 / 55s+ hangs) on standard keys, while lite models answered in <1s with sound numbers.
+ * gemini-2.5-flash is retired for new keys. Override with the GEMINI_MODELS secret (comma-separated).
+ */
+export const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.8-flash'];
+export const GEMINI_MODEL = GEMINI_MODELS[0]!;
 
 export const SYSTEM_INSTRUCTION = `You are an elite clinical nutritionist and body-recomposition telemetry engine. You parse user food/drink inputs (natural language text, photos of food packaging/nutrition labels, or photos of prepared plated meals) into exact nutritional telemetry.
 
@@ -272,8 +278,9 @@ export async function callGemini(opts: {
   temperature?: number;
   timeoutMs?: number;
   model?: string;
-  /** Gemini 3 'thinking' depth. Low keeps food parsing fast; empty string omits the setting. */
+  /** Gemini 3 'thinking' depth (e.g. 'low'); empty string omits the setting. */
   thinkingLevel?: string;
+  maxAttempts?: number;
   fetchImpl?: typeof fetch;
 }): Promise<unknown> {
   const {
@@ -283,7 +290,8 @@ export async function callGemini(opts: {
     temperature = 0.2,
     timeoutMs = 60_000,
     model = GEMINI_MODEL,
-    thinkingLevel = 'low',
+    thinkingLevel = '',
+    maxAttempts = 3,
     fetchImpl = fetch,
   } = opts;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -300,7 +308,7 @@ export async function callGemini(opts: {
   });
 
   let lastErr: GeminiError | null = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -346,4 +354,32 @@ export async function callGemini(opts: {
     }
   }
   throw lastErr ?? new GeminiError('gemini_unknown', 502, false);
+}
+
+/** Errors where trying a different model may succeed (overloaded, rate-limited, retired, slow, server-side). */
+const FAILOVER = (e: GeminiError) => [404, 429, 500, 502, 503, 504].includes(e.status);
+
+/**
+ * Tries each model in order, moving on quickly when one is overloaded, retired or slow.
+ * Each model gets one attempt with a short timeout so the whole chain fits the function's time limit.
+ */
+export async function callGeminiWithFallback(
+  opts: Omit<Parameters<typeof callGemini>[0], 'model' | 'maxAttempts'> & { models?: string[]; perModelTimeoutMs?: number },
+): Promise<{ result: unknown; model: string; failures: string[] }> {
+  const { models = GEMINI_MODELS, perModelTimeoutMs = 25_000, ...rest } = opts;
+  const failures: string[] = [];
+  let last: GeminiError | null = null;
+  for (const model of models) {
+    try {
+      const result = await callGemini({ ...rest, model, maxAttempts: 1, timeoutMs: perModelTimeoutMs });
+      return { result, model, failures };
+    } catch (e) {
+      if (!(e instanceof GeminiError) || !FAILOVER(e)) throw e;
+      last = e;
+      failures.push(`${model}: ${e.message}`);
+    }
+  }
+  const err = last ?? new GeminiError('gemini_unknown', 502, false);
+  err.detail = `${failures.join(' | ')} :: ${err.detail}`.slice(0, 1000);
+  throw err;
 }
