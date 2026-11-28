@@ -1,7 +1,7 @@
 // Gemini prompt, structured-output schemas and response normalisation for ApexLedger.
 // Pure module (no Deno APIs) so it can be unit-tested from Node as well.
 
-export const GEMINI_MODEL = 'gemini-2.5-flash';
+export const GEMINI_MODEL = 'gemini-3.8-flash';
 
 export const SYSTEM_INSTRUCTION = `You are an elite clinical nutritionist and body-recomposition telemetry engine. You parse user food/drink inputs (natural language text, photos of food packaging/nutrition labels, or photos of prepared plated meals) into exact nutritional telemetry.
 

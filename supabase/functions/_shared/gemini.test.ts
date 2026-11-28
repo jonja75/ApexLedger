@@ -46,7 +46,7 @@ test('callGemini sends system instruction + structured output config and parses 
   }) as unknown as typeof fetch;
   const res = await callGemini({ apiKey: 'k', parts: [{ text: 'hi' }], responseSchema: INTAKE_RESPONSE_SCHEMA, fetchImpl: fakeFetch });
   assert.deepEqual(res, { ok: true });
-  assert.match(captured.url, /models\/gemini-2\.5-flash:generateContent$/);
+  assert.match(captured.url, /models\/gemini-3\.8-flash:generateContent$/);
   assert.equal(captured.headers['x-goog-api-key'], 'k');
   assert.equal(captured.body.generationConfig.responseMimeType, 'application/json');
   assert.equal(captured.body.systemInstruction.parts[0].text, SYSTEM_INSTRUCTION);

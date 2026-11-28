@@ -1,7 +1,7 @@
 # ApexLedger
 
 Body-recomposition nutrition telemetry with clinical cardiovascular and gut-health guardrails.
-Expo (SDK 58, React Native 0.88, TypeScript) · Supabase (Auth, Postgres + RLS, Deno Edge Functions) · RevenueCat · Gemini `gemini-2.5-flash`.
+Expo (SDK 58, React Native 0.88, TypeScript) · Supabase (Auth, Postgres + RLS, Deno Edge Functions) · RevenueCat · Gemini `gemini-3.8-flash` (set the `GEMINI_MODEL` secret to change it; 2.5 Flash is retired for new keys).
 
 ## Architecture
 

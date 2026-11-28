@@ -68,6 +68,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
+        "android.permission.CAMERA",
         "com.android.vending.BILLING"
       ],
       "blockedPermissions": [
@@ -107,7 +108,7 @@
         "expo-image-picker",
         {
           "photosPermission": "ApexLedger lets you choose an existing photo of a meal or nutrition label to analyse.",
-          "cameraPermission": false,
+          "cameraPermission": "ApexLedger uses the camera to photograph meals and nutrition labels so they can be analysed into your daily ledger.",
           "microphonePermission": false
         }
       ]

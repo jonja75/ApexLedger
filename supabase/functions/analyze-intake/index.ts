@@ -2,7 +2,7 @@
 //
 // The ONLY place the Gemini API key is used. The mobile client authenticates with its Supabase
 // JWT; this function verifies the user, enforces Pro/free quotas server-side, builds the
-// multimodal prompt with today's ledger context, calls gemini-2.5-flash with strict structured
+// multimodal prompt with today's ledger context, calls Gemini (gemini-3.8-flash; override with the GEMINI_MODEL secret) with strict structured
 // output, and returns a normalised payload.
 //
 // Request body:
