@@ -3,6 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Alert, Linking, Platform, ScrollView } from 'react-native';
 import Purchases from 'react-native-purchases';
+import { AppUpdatesCard } from '../../components/AppUpdates';
 import { Card, H1, Muted, Row, Screen, SectionTitle, Segmented } from '../../components/ui';
 import { deleteAccount } from '../../lib/api';
 import { ENV } from '../../lib/env';
@@ -105,6 +106,9 @@ export default function Settings() {
           {isPro ? <Row label="Manage subscription" onPress={manageSubscription} /> : <Row label="Upgrade to Pro" onPress={() => router.push('/paywall')} />}
           <Row label="Restore purchases" onPress={() => router.push('/paywall')} />
         </Card>
+
+        <SectionTitle>App</SectionTitle>
+        <AppUpdatesCard />
 
         <SectionTitle>About</SectionTitle>
         <Card className="py-1">

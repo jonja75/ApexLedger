@@ -126,6 +126,13 @@
         "projectId": "5c9216d6-685e-48ba-a99d-a59795a133de"
       }
     },
-    "owner": "jonja75"
+    "owner": "jonja75",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/5c9216d6-685e-48ba-a99d-a59795a133de",
+      "checkAutomatically": "ON_LOAD"
+    }
   }
 }
