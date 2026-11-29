@@ -10,7 +10,7 @@ import { getCurrentOffering, hasPro, isPurchasesAvailable, purchase, restore, tr
 import { useEntitlement } from '../providers/EntitlementProvider';
 
 const FEATURES = [
-  ['AI Cut Auditor', 'Daily leak detection and high-protein swaps sized to your remaining runway.'],
+  ['AI day review', 'Spots the calorie-dense, low-protein leaks in your day and suggests high-protein swaps for what you have left.'],
   ['Unlimited photo scans', 'Labels and plated meals, with hidden-fat clarification.'],
   ['Usuals', 'One-tap logging for the meals you repeat.'],
 ] as const;

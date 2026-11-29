@@ -1,27 +1,34 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { fetchDailyLedger, fetchEntries } from '../lib/ledger';
-import type { DailyLedger, IntakeEntry } from '../types/intake.ts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
+import { haptic } from '../lib/haptics';
+import { ledgerStore, type DayData } from '../lib/ledgerStore';
 
+/** A day's ledger from the shared store: shows the last known entries instantly, then refreshes on focus. */
 export function useLedger(localDate: string) {
-  const [ledger, setLedger] = useState<DailyLedger | null>(null);
-  const [entries, setEntries] = useState<IntakeEntry[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DayData | null>(() => ledgerStore.peek(localDate));
+  const [loading, setLoading] = useState(() => !ledgerStore.peek(localDate));
   const [error, setError] = useState<string | null>(null);
-  const reqId = useRef(0);
+  const current = useRef(localDate);
+  current.current = localDate;
+
+  useEffect(() => {
+    const cached = ledgerStore.peek(localDate);
+    setData(cached);
+    setLoading(!cached);
+    return ledgerStore.subscribe((d) => {
+      if (d === localDate || d === '*') setData(ledgerStore.peek(localDate));
+    });
+  }, [localDate]);
 
   const refresh = useCallback(async () => {
-    const id = ++reqId.current;
     setError(null);
     try {
-      const [l, e] = await Promise.all([fetchDailyLedger(localDate), fetchEntries(localDate)]);
-      if (id !== reqId.current) return;
-      setLedger(l);
-      setEntries(e);
+      await ledgerStore.load(localDate);
     } catch (err) {
-      if (id === reqId.current) setError(err instanceof Error ? err.message : 'Failed to load ledger');
+      if (current.current === localDate) setError(err instanceof Error ? err.message : 'Failed to load ledger');
     } finally {
-      if (id === reqId.current) setLoading(false);
+      if (current.current === localDate) setLoading(false);
     }
   }, [localDate]);
 
@@ -31,5 +38,22 @@ export function useLedger(localDate: string) {
     }, [refresh]),
   );
 
-  return { ledger, entries, loading, error, refresh, setEntries };
+  return { ledger: data?.ledger ?? null, entries: data?.entries ?? [], loading, error, refresh };
+}
+
+/** Delete handler for entry cards: removes instantly, restores and explains if the server refuses. */
+export function useDeleteEntry(localDate: string) {
+  return useCallback(
+    async (id: string) => {
+      try {
+        await ledgerStore.remove(localDate, id);
+        haptic.success();
+      } catch (e) {
+        haptic.error();
+        Alert.alert("Couldn't delete", e instanceof Error ? e.message : 'Please try again.');
+        throw e;
+      }
+    },
+    [localDate],
+  );
 }

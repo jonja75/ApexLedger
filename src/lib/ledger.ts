@@ -33,6 +33,12 @@ export async function fetchDailyLedger(localDate: string): Promise<DailyLedger |
   return row ? num(row as DailyLedger) : null;
 }
 
+/** Daily totals for an inclusive date range (only days with at least one entry are returned). */
+export async function fetchLedgerRange(from: string, to: string): Promise<DailyLedger[]> {
+  const res = await supabase.from('daily_ledger').select('*').gte('local_date', from).lte('local_date', to).order('local_date');
+  return (unwrap(res) as DailyLedger[]).map(num);
+}
+
 export async function fetchEntries(localDate: string): Promise<IntakeEntry[]> {
   const res = await supabase
     .from('intake_entries')

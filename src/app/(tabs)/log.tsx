@@ -5,40 +5,51 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { AnalysisCard } from '../../components/AnalysisCard';
+import { EntryCard } from '../../components/EntryCard';
 import { Button, Card, H1, Input, Muted, Pill, Screen, SectionTitle } from '../../components/ui';
 import { analyzeIntake, ApiError } from '../../lib/api';
+import { useDeleteEntry, useLedger } from '../../hooks/useLedger';
 import { captureStore, type Capture } from '../../lib/captureStore';
 import { localDateString } from '../../lib/date';
+import { draftStore, type PendingIntake as Pending } from '../../lib/draftStore';
+import { adviceFor } from '../../lib/goals.ts';
 import { haptic } from '../../lib/haptics';
 import { compressForAnalysis } from '../../lib/image';
 import { deleteUsual, fetchUsuals, logIntake, markUsualUsed, saveUsual } from '../../lib/ledger';
+import { ledgerStore } from '../../lib/ledgerStore';
+import { useAuth } from '../../providers/AuthProvider';
 import { useEntitlement } from '../../providers/EntitlementProvider';
 import { useTheme } from '../../providers/ThemeProvider';
-import type { IntakeAnalysis, IntakeSource, Usual } from '../../types/intake.ts';
-
-type Pending = {
-  analysis: IntakeAnalysis;
-  source: IntakeSource;
-  rawInput: string | null;
-  previewUri?: string;
-  clarificationAnswer?: string;
-};
+import type { Usual } from '../../types/intake.ts';
 
 export default function Log() {
   const { isPro } = useEntitlement();
   const { colors } = useTheme();
-  const [text, setText] = useState('');
+  const { profile } = useAuth();
+  const today = localDateString();
+  const { ledger, entries } = useLedger(today);
+  const removeEntry = useDeleteEntry(today);
+  // Text and the analysed-but-not-yet-added item live in draftStore so they survive tab switches.
+  const [text, setTextState] = useState(() => draftStore.get().text);
+  const [pending, setPendingState] = useState<Pending | null>(() => draftStore.get().pending);
+  const setText = useCallback((t: string) => {
+    setTextState(t);
+    draftStore.set({ text: t });
+  }, []);
+  const setPending = useCallback((p: Pending | null) => {
+    setPendingState(p);
+    draftStore.set({ pending: p });
+  }, []);
   const [busy, setBusy] = useState<null | 'analyze' | 'save' | 'refine'>(null);
-  const [pending, setPending] = useState<Pending | null>(null);
   const [answer, setAnswer] = useState('');
   const [usuals, setUsuals] = useState<Usual[]>([]);
-  const [lastLogged, setLastLogged] = useState<{ title: string; calories: number; protein: number } | null>(null);
+  const [lastLogged, setLastLogged] = useState<{ title: string; calories: number; protein: number; feedback: string | null; tips: string[] } | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
   // The "Added" confirmation fades away on its own.
   useEffect(() => {
     if (!lastLogged) return;
-    const t = setTimeout(() => setLastLogged(null), 5000);
+    const t = setTimeout(() => setLastLogged(null), 12000);
     return () => clearTimeout(t);
   }, [lastLogged]);
 
@@ -79,7 +90,7 @@ export default function Log() {
         setBusy(null);
       }
     },
-    [text, handleError],
+    [text, handleError, setPending],
   );
 
   // Receive photos from the camera modal when this tab regains focus.
@@ -145,12 +156,36 @@ export default function Log() {
       setPending(null);
       setText('');
       setAnswer('');
-      setLastLogged({
+      const base = {
         title: p.analysis.items.map((i) => i.name).join(', ') || 'Entry',
         calories: Math.round(p.analysis.totals.calories),
         protein: Math.round(p.analysis.totals.protein_g),
-      });
+        feedback: p.analysis.coach_feedback || null,
+      };
+      setLastLogged({ ...base, tips: [] });
       scrollRef.current?.scrollTo({ y: 0, animated: true });
+      // Refresh the shared ledger so Today / Goals show it immediately, then add advice for the rest of the day.
+      const day = await ledgerStore.load(localDateString()).catch(() => null);
+      if (day?.ledger && profile) {
+        const l = day.ledger;
+        const tips = adviceFor(
+          {
+            calories: l.calories,
+            protein_g: l.protein_g,
+            fiber_g: l.fiber_g,
+            saturated_fat_g: l.saturated_fat_g,
+            refined_added_sugar_g: l.refined_added_sugar_g,
+            salt_g: l.salt_g,
+            water_ml: l.water_ml,
+            caffeine_drinks: l.caffeine_drinks,
+            plant_points: l.plant_points,
+          },
+          profile,
+          day.entries.length,
+          2,
+        );
+        setLastLogged((cur) => (cur && cur.title === base.title ? { ...cur, tips } : cur));
+      }
     } catch (e) {
       handleError(e);
     } finally {
@@ -208,6 +243,12 @@ export default function Log() {
                   <Muted>
                     {lastLogged.calories} kcal · {lastLogged.protein}g protein · View today ›
                   </Muted>
+                  {lastLogged.feedback ? <Text className="mt-1.5 text-[13px] leading-5 text-emerald-800 dark:text-emerald-200">💡 {lastLogged.feedback}</Text> : null}
+                  {lastLogged.tips.map((t) => (
+                    <Text key={t} className="mt-1 text-[13px] leading-5 text-ink-950 dark:text-gray-100">
+                      → {t}
+                    </Text>
+                  ))}
                 </View>
               </Pressable>
             </Animated.View>
@@ -282,6 +323,25 @@ export default function Log() {
                 <Button title="Discard" variant="danger" onPress={() => setPending(null)} className="flex-1" disabled={!!busy} />
               </View>
             </Animated.View>
+          ) : null}
+
+          {entries.length ? (
+            <>
+              <SectionTitle
+                right={
+                  <Muted>
+                    {Math.round(ledger?.calories ?? 0)}
+                    {profile ? ` / ${profile.calorie_target}` : ''} kcal · {Math.round(ledger?.protein_g ?? 0)}
+                    {profile ? ` / ${profile.protein_target_g}` : ''}g P
+                  </Muted>
+                }
+              >
+                Logged today
+              </SectionTitle>
+              {entries.map((e) => (
+                <EntryCard key={e.id} entry={e} onDelete={removeEntry} />
+              ))}
+            </>
           ) : null}
 
           <SectionTitle right={!isPro ? <Pill label="Pro" tone="pro" /> : undefined}>Usuals</SectionTitle>

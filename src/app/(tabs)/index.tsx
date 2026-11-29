@@ -1,14 +1,15 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { EntryCard } from '../../components/EntryCard';
 import { MetricBar } from '../../components/MetricBar';
 import { Ring } from '../../components/Ring';
 import { Button, Card, H1, Muted, Pill, Screen, SectionTitle } from '../../components/ui';
-import { useLedger } from '../../hooks/useLedger';
+import { useDeleteEntry, useLedger } from '../../hooks/useLedger';
 import { formatDayLabel, localDateString, shiftDate } from '../../lib/date';
+import { draftStore } from '../../lib/draftStore';
+import { evaluateDay, score } from '../../lib/goals.ts';
 import { haptic } from '../../lib/haptics';
-import { deleteEntry } from '../../lib/ledger';
 import { capStatus, floorStatus, MODE_PROGRAM, pct, refinedSugarCapG } from '../../lib/targets.ts';
 import { useAuth } from '../../providers/AuthProvider';
 import { useTheme } from '../../providers/ThemeProvider';
@@ -19,8 +20,11 @@ export default function Today() {
   const { colors } = useTheme();
   const today = localDateString();
   const [date, setDate] = useState(today);
-  const { ledger, entries, loading, refresh, setEntries } = useLedger(date);
+  const { ledger, entries, loading, error, refresh } = useLedger(date);
+  const remove = useDeleteEntry(date);
   const [refreshing, setRefreshing] = useState(false);
+  const [unsaved, setUnsaved] = useState(() => draftStore.get().pending);
+  useEffect(() => draftStore.subscribe((d) => setUnsaved(d.pending)), []);
 
   const v = useMemo(
     () => ({
@@ -46,15 +50,22 @@ export default function Today() {
   const plantStatus = floorStatus(v.plants, profile.plant_target);
   const runway = Math.round(profile.calorie_target - v.calories);
 
-  async function remove(id: string) {
-    setEntries((e) => e.filter((x) => x.id !== id));
-    try {
-      await deleteEntry(id);
-      haptic.success();
-    } finally {
-      refresh();
-    }
-  }
+  const dayScore = score(
+    evaluateDay(
+      {
+        calories: v.calories,
+        protein_g: v.protein,
+        fiber_g: v.fiber,
+        saturated_fat_g: v.satFat,
+        refined_added_sugar_g: v.sugar,
+        salt_g: v.salt,
+        water_ml: v.water,
+        caffeine_drinks: v.caffeine,
+        plant_points: v.plants,
+      },
+      profile,
+    ),
+  );
 
   return (
     <Screen>
@@ -85,7 +96,38 @@ export default function Today() {
           </Pressable>
         </View>
 
+        {unsaved && date === today ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.navigate('/log')}
+            className="mt-4 flex-row items-center justify-between rounded-2xl bg-amber-500/15 px-4 py-3 active:opacity-70"
+          >
+            <View className="flex-1 pr-2">
+              <Text numberOfLines={1} className="text-[14px] font-semibold text-ink-950 dark:text-white">
+                Not added yet: {unsaved.analysis.items.map((i) => i.name).join(', ')}
+              </Text>
+              <Muted>Tap to review and add it to your ledger ›</Muted>
+            </View>
+          </Pressable>
+        ) : null}
+
+        {error ? (
+          <Pressable accessibilityRole="button" onPress={refresh} className="mt-4 rounded-2xl bg-rose-500/10 px-4 py-3 active:opacity-70">
+            <Text className="text-[14px] font-semibold text-rose-600 dark:text-rose-400">Couldn&apos;t load your ledger</Text>
+            <Muted>{error} · Tap to retry</Muted>
+          </Pressable>
+        ) : null}
+
         <Card className="mt-5 py-5">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${dayScore.hit} of ${dayScore.total} daily targets hit. Open goals`}
+            onPress={() => router.navigate('/goals')}
+            className="mb-4 flex-row items-center justify-center gap-2 active:opacity-70"
+          >
+            <Pill label={`${dayScore.hit}/${dayScore.total} targets hit`} tone={dayScore.hit === dayScore.total ? 'good' : 'neutral'} />
+            <Muted>Goals ›</Muted>
+          </Pressable>
           <View className="flex-row justify-around">
             <Ring
               progress={pct(v.calories, profile.calorie_target)}
@@ -141,7 +183,7 @@ export default function Today() {
         {entries.map((e) => (
           <EntryCard key={e.id} entry={e} onDelete={remove} />
         ))}
-        {!loading && !entries.length ? (
+        {!loading && !error && !entries.length ? (
           <Card className="items-center gap-3 py-8">
             <Muted>Nothing logged {date === today ? 'yet today' : 'on this day'}.</Muted>
             {date === today ? <Button title="Log intake" onPress={() => router.push('/log')} /> : null}

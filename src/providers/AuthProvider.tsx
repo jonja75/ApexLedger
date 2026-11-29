@@ -1,6 +1,8 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { draftStore } from '../lib/draftStore';
 import { fetchProfile } from '../lib/ledger';
+import { ledgerStore } from '../lib/ledgerStore';
 import { supabase } from '../lib/supabase';
 import type { Profile } from '../types/intake.ts';
 
@@ -39,6 +41,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
+      if (event === 'SIGNED_OUT') {
+        ledgerStore.clear();
+        draftStore.clear();
+      }
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') loadProfile(s);
     });
     return () => {

@@ -2,15 +2,15 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Button, Card, H1, Muted, Pill, Screen, SectionTitle } from '../../components/ui';
-import { ApiError, runAudit } from '../../lib/api';
-import { localDateString } from '../../lib/date';
-import { haptic } from '../../lib/haptics';
-import { fetchLatestAudit } from '../../lib/ledger';
-import { MODE_PROGRAM } from '../../lib/targets.ts';
-import { useAuth } from '../../providers/AuthProvider';
-import { useEntitlement } from '../../providers/EntitlementProvider';
-import type { AuditResult } from '../../types/intake.ts';
+import { Button, Card, H1, Muted, Pill, Screen, SectionTitle } from '../components/ui';
+import { ApiError, runAudit } from '../lib/api';
+import { localDateString } from '../lib/date';
+import { haptic } from '../lib/haptics';
+import { fetchLatestAudit } from '../lib/ledger';
+import { MODE_PROGRAM } from '../lib/targets.ts';
+import { useAuth } from '../providers/AuthProvider';
+import { useEntitlement } from '../providers/EntitlementProvider';
+import type { AuditResult } from '../types/intake.ts';
 
 const VERDICT = {
   on_track: { label: 'On track', tone: 'good' },
@@ -50,11 +50,14 @@ export default function Audit() {
   }
 
   return (
-    <Screen>
+    <Screen edges={['top', 'bottom']}>
       <ScrollView contentContainerClassName="px-4 pb-16">
-        <H1 className="mt-2">Cut Auditor</H1>
+        <View className="mt-2 flex-row items-center justify-between">
+          <H1>Day review</H1>
+          <Button title="Done" variant="ghost" onPress={() => router.back()} />
+        </View>
         <Muted className="mt-1">
-          Scans today&apos;s ledger against your {profile ? MODE_PROGRAM[profile.mode].label : ''} protocol for calorie-dense, low-protein leaks.
+          An AI read of today&apos;s ledger: scans it against your {profile ? MODE_PROGRAM[profile.mode].label : ''} protocol for calorie-dense, low-protein leaks.
         </Muted>
 
         {!isPro ? (

@@ -38,6 +38,7 @@ function RootNavigator() {
           <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
           <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
           <Stack.Screen name="targets" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="review" options={{ presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
     </>

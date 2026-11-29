@@ -25,7 +25,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: icon('pulse') }} />
       <Tabs.Screen name="log" options={{ title: 'Log', tabBarIcon: icon('add-circle') }} />
-      <Tabs.Screen name="audit" options={{ title: 'Auditor', tabBarIcon: icon('analytics') }} />
+      <Tabs.Screen name="goals" options={{ title: 'Goals', tabBarIcon: icon('trophy-outline') }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('settings-outline') }} />
     </Tabs>
   );
