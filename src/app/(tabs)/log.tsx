@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { AnalysisCard } from '../../components/AnalysisCard';
 import { Button, Card, H1, Input, Muted, Pill, Screen, SectionTitle } from '../../components/ui';
 import { analyzeIntake, ApiError } from '../../lib/api';
@@ -32,6 +32,15 @@ export default function Log() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [answer, setAnswer] = useState('');
   const [usuals, setUsuals] = useState<Usual[]>([]);
+  const [lastLogged, setLastLogged] = useState<{ title: string; calories: number; protein: number } | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+
+  // The "Added" confirmation fades away on its own.
+  useEffect(() => {
+    if (!lastLogged) return;
+    const t = setTimeout(() => setLastLogged(null), 5000);
+    return () => clearTimeout(t);
+  }, [lastLogged]);
 
   const loadUsuals = useCallback(() => {
     if (isPro) fetchUsuals().then(setUsuals).catch(() => {});
@@ -132,9 +141,16 @@ export default function Log() {
         clarificationAnswer: p.clarificationAnswer ?? null,
       });
       haptic.success();
+      // Clear everything so the screen is immediately ready for the next item.
       setPending(null);
       setText('');
-      router.navigate('/');
+      setAnswer('');
+      setLastLogged({
+        title: p.analysis.items.map((i) => i.name).join(', ') || 'Entry',
+        calories: Math.round(p.analysis.totals.calories),
+        protein: Math.round(p.analysis.totals.protein_g),
+      });
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
     } catch (e) {
       handleError(e);
     } finally {
@@ -170,8 +186,32 @@ export default function Log() {
   return (
     <Screen>
       <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerClassName="px-4 pb-16" keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} contentContainerClassName="px-4 pb-16" keyboardShouldPersistTaps="handled">
           <H1 className="mt-2">Log intake</H1>
+
+          {lastLogged ? (
+            <Animated.View entering={FadeInDown.springify().damping(18)} exiting={FadeOut} className="mt-3">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Added ${lastLogged.title} to today. View today`}
+                onPress={() => {
+                  setLastLogged(null);
+                  router.navigate('/');
+                }}
+                className="flex-row items-center gap-3 rounded-2xl bg-emerald-500/15 px-4 py-3 active:opacity-70"
+              >
+                <Ionicons name="checkmark-circle" size={22} color={colors.emerald} />
+                <View className="flex-1">
+                  <Text numberOfLines={1} className="text-[14px] font-semibold text-ink-950 dark:text-white">
+                    Added: {lastLogged.title}
+                  </Text>
+                  <Muted>
+                    {lastLogged.calories} kcal · {lastLogged.protein}g protein · View today ›
+                  </Muted>
+                </View>
+              </Pressable>
+            </Animated.View>
+          ) : null}
 
           <Card className="mt-4 gap-3">
             <Input
