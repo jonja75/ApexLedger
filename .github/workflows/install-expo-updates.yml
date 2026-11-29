@@ -1,0 +1,32 @@
+# One-off: installs expo-updates (SDK-matched) on this branch and commits package.json + lockfile.
+name: Install expo-updates
+on:
+  push:
+    branches: [app-updates]
+    paths: ['.github/workflows/install-expo-updates.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: app-updates
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx expo install expo-updates
+      - run: npx tsc --noEmit
+        continue-on-error: true
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -q .github/workflows/install-expo-updates.yml
+          git add package.json package-lock.json
+          git commit -m "Install expo-updates"
+          git push origin HEAD:app-updates
